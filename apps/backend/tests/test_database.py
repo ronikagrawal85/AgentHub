@@ -21,7 +21,7 @@ from app.core.config import Settings
 from app.db.session import get_db_session
 from app.main import create_app
 
-MIGRATION_REVISION = "3333e5fee530"
+MIGRATION_REVISION = "9b217f8e9460"
 
 
 def _test_database_url() -> str:

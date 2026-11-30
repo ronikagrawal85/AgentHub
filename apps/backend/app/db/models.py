@@ -4,3 +4,6 @@ Business modules will import their owned models here when those modules are
 implemented. Importing this module from Alembic ensures every registered model
 is attached to ``Base.metadata`` before autogeneration runs.
 """
+
+from app.auth import models as auth_models  # noqa: F401
+from app.users import models as user_models  # noqa: F401

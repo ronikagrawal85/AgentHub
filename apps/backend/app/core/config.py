@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     )
     cors_allow_credentials: bool = True
     database_url: SecretStr
+    jwt_secret: SecretStr = SecretStr("development-only-change-me-at-least-32-bytes")
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
+    access_token_minutes: int = Field(default=15, ge=1, le=60)
+    refresh_token_days: int = Field(default=30, ge=1, le=90)
 
     @model_validator(mode="after")
     def validate_cors_configuration(self) -> "Settings":
@@ -30,6 +34,14 @@ class Settings(BaseSettings):
         if self.cors_allow_credentials and "*" in self.cors_allowed_origins:
             raise ValueError(
                 "CORS wildcard origins cannot be used when credentials are enabled"
+            )
+        if (
+            self.app_env in {"staging", "production"}
+            and self.jwt_secret.get_secret_value()
+            == "development-only-change-me-at-least-32-bytes"
+        ):
+            raise ValueError(
+                "A unique JWT secret is required outside local environments"
             )
         return self
 

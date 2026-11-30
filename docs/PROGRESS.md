@@ -3,10 +3,10 @@
 ## Status summary
 
 - **Current phase:** Phase 1 — Project Foundation
-- **Current task:** Task 006 — Async Persistence Infrastructure
+- **Current task:** Task 007 — Authentication and Session Security
 - **Project state:** Initial monorepo and backend foundation implemented
-- **Application state:** FastAPI foundation, healthy local PostgreSQL, async SQLAlchemy sessions, Alembic migrations, and database readiness implemented; business modules not started
-- **Last updated:** 2026-11-27
+- **Application state:** FastAPI foundation, PostgreSQL persistence, and the authenticated user/session foundation are implemented; workspace tenancy and RBAC remain pending
+- **Last updated:** 2026-11-28
 
 Only confirmed work is recorded as complete. Planned features are not evidence of implementation.
 
@@ -25,7 +25,7 @@ Only confirmed work is recorded as complete. Planned features are not evidence o
 
 ## Pending foundation tasks
 
-- Implement authentication, workspace management, tenant isolation, and basic RBAC.
+- Implement workspace management, tenant isolation, and basic RBAC.
 - Add type checking when the backend foundation expands beyond the initial API.
 
 ## Module status
@@ -36,8 +36,8 @@ Only confirmed work is recorded as complete. Planned features are not evidence o
 | --- | --- | --- | --- |
 | Next.js frontend | 7 | Not started | No frontend application exists. |
 | FastAPI backend foundation | 1 | Complete | Python 3.12 uv project, typed settings, application factory, versioned routing, liveness endpoint, global exception handling, structured logging, correlation IDs, CORS, OpenAPI documentation, tests, and Ruff checks verified in Tasks 002–004. |
-| Authentication | 1 | Not started | No implementation exists. |
-| Users | 1 | Not started | No implementation exists. |
+| Authentication | 1 | Complete | Registration, login, access JWTs, hashed rotating refresh tokens, reuse detection, logout, session revocation, protected dependencies, and PostgreSQL concurrency tests pass. |
+| Users | 1 | In progress | User persistence, registration, normalized unique email lookup, and `GET /users/me` are implemented; workspace-aware profile lifecycle remains pending. |
 | Workspaces/organizations | 1 | Not started | No implementation exists. |
 | Memberships and RBAC | 1 | Not started | No implementation exists. |
 | PostgreSQL persistence | 1 | Complete | Healthy local PostgreSQL 16 container, async SQLAlchemy engine/sessions, Alembic baseline, readiness endpoint, rollback behavior, and integration tests verified. |
@@ -57,7 +57,7 @@ Only confirmed work is recorded as complete. Planned features are not evidence o
 | Security and guardrails | 1–6 | Not started | No implementation exists. |
 | Background processing/Celery | 2 | Not started | No implementation exists. |
 | Synthetic enterprise dataset | 2 | Not started | No dataset exists. |
-| Automated backend tests | 1–8 | In progress | Twenty-one foundation and persistence tests pass, including real database connectivity and migration round-trip coverage; feature-specific suites remain pending. |
+| Automated backend tests | 1–8 | In progress | Thirty-two tests pass: 28 deterministic tests and 4 PostgreSQL integration tests, including authentication concurrency and migration round-trip coverage. |
 | Frontend/Playwright tests | 7–8 | Not started | No test suite exists. |
 | Dockerized local application | 1–8 | In progress | PostgreSQL is configured in Compose; the API and later infrastructure services are not containerized. |
 | CI/CD | 8 | Not started | No workflow exists. |
@@ -78,6 +78,40 @@ Only confirmed work is recorded as complete. Planned features are not evidence o
 
 - The active `desktop-linux` Docker context is offline. The system Docker Engine and PostgreSQL container are reachable through the `default` context.
 - No other blocker has been confirmed.
+
+## Task 007 — Authentication and Session Security
+
+### Implemented
+
+- Added UUID-backed User, Session, and RefreshToken ORM models and an Alembic migration with explicit constraints, indexes, and foreign-key deletion behavior.
+- Added validated registration, login, refresh, logout, token, and public user schemas.
+- Added normalized user repository lookups and database-enforced duplicate email protection.
+- Added Argon2id password hashing and verification through `pwdlib`.
+- Added short-lived signed JWT access tokens carrying user and session identifiers.
+- Added opaque refresh tokens with SHA-256-only database storage, transactional row-locked rotation, replacement lineage, and reuse detection.
+- Revoked the entire token family/session after refresh-token reuse and during logout.
+- Defined access-token revocation behavior: each protected request validates the backing session, so session revocation invalidates its access tokens immediately without a token deny-list.
+- Added a reusable current-user dependency, `GET /api/v1/users/me`, and a minimal protected-route contract.
+- Added focused HTTP, security, lifecycle, migration, revoked/expired token, and simultaneous-refresh tests.
+
+### Verification evidence
+
+Commands were run from `apps/backend` with a writable temporary uv cache. PostgreSQL tests used the dedicated local `agenthub_test` database.
+
+| Command or check | Actual result |
+| --- | --- |
+| `uv run pytest -m 'not integration' -q` | Passed: 28 tests passed. |
+| `uv run pytest -m integration -v` | Passed: 4 tests passed, including concurrent refresh and migration round trip. |
+| `uv run alembic upgrade head` | Passed against the dedicated test database. |
+| Concurrent refresh | Exactly one rotation succeeded; the replay was detected and revoked the session. |
+| Refresh-token storage | Tests and model contract verify only a 64-character SHA-256 digest is persisted. |
+
+### Remaining work
+
+- Authentication UI is intentionally deferred to Phase 7.
+- Workspace membership, tenant isolation, and RBAC remain required for the Phase 1 deliverable.
+- The upstream Starlette TestClient deprecation warning remains; no unrelated dependency migration was introduced.
+- No Git commit was created automatically. Suggested commit: `feat(auth): add secure session authentication`.
 
 ## Task 006 — Async Persistence Infrastructure
 

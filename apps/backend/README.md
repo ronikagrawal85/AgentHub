@@ -40,6 +40,10 @@ Supported variables are:
 | `AGENTHUB_CORS_ALLOWED_ORIGINS` | `["http://localhost:3000"]` | JSON list of browser origins allowed to call the API. |
 | `AGENTHUB_CORS_ALLOW_CREDENTIALS` | `true` | Allows credentials for explicitly configured origins. |
 | `AGENTHUB_DATABASE_URL` | Required | Async SQLAlchemy PostgreSQL URL; treat its password as a secret. |
+| `AGENTHUB_JWT_SECRET` | Local-only fallback | HMAC signing secret; staging and production must set a unique value. |
+| `AGENTHUB_JWT_ALGORITHM` | `HS256` | Approved HMAC algorithm used for access tokens. |
+| `AGENTHUB_ACCESS_TOKEN_MINUTES` | `15` | Short-lived access-token lifetime (1–60 minutes). |
+| `AGENTHUB_REFRESH_TOKEN_DAYS` | `30` | Session and refresh-token lifetime (1–90 days). |
 
 The local `.env` file is ignored by Git. `.env.example` contains no secrets and remains tracked.
 
@@ -60,6 +64,18 @@ Available endpoints:
 - Swagger UI: `http://127.0.0.1:8000/docs`
 - ReDoc: `http://127.0.0.1:8000/redoc`
 - OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
+- Register: `POST http://127.0.0.1:8000/api/v1/auth/register`
+- Login: `POST http://127.0.0.1:8000/api/v1/auth/login`
+- Rotate refresh token: `POST http://127.0.0.1:8000/api/v1/auth/refresh`
+- Logout: `POST http://127.0.0.1:8000/api/v1/auth/logout`
+- Current user: `GET http://127.0.0.1:8000/api/v1/users/me`
+
+Passwords use Argon2id hashes. Refresh tokens are random opaque values and only
+their SHA-256 digests are stored. Each refresh token is single-use; reuse revokes
+the entire session. Access tokens are short-lived JWTs. They are not individually
+deny-listed: authenticated requests load the referenced session, so logout,
+refresh-token reuse, or administrative session revocation invalidates every access
+token for that session immediately.
 
 The liveness endpoint reports whether the API process can respond. The readiness endpoint executes `SELECT 1` and returns success only when PostgreSQL is reachable.
 
