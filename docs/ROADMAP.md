@@ -4,7 +4,7 @@ This roadmap preserves the eight phases and their sequence from `docs/MASTER_SPE
 
 ## Phase 1 — Project Foundation
 
-**Status:** In progress
+**Status:** Complete (verified 2026-12-01)
 **Estimated days:** 1–6
 
 - Finalize requirements.

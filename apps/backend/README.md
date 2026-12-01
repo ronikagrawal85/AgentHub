@@ -57,7 +57,7 @@ Invalid configuration is rejected intentionally at startup. Production deploymen
 
 Every HTTP response includes an `X-Correlation-ID`. A valid UUID supplied in the same request header is preserved; missing or invalid values are replaced. Application logs are emitted as JSON and include this identifier for request tracing. API failures use a consistent error envelope containing `error` and `correlation_id` fields.
 
-Available endpoints:
+Available endpoints include:
 
 - Liveness: `GET http://127.0.0.1:8000/api/v1/health`
 - Readiness: `GET http://127.0.0.1:8000/api/v1/ready`
@@ -69,6 +69,25 @@ Available endpoints:
 - Rotate refresh token: `POST http://127.0.0.1:8000/api/v1/auth/refresh`
 - Logout: `POST http://127.0.0.1:8000/api/v1/auth/logout`
 - Current user: `GET http://127.0.0.1:8000/api/v1/users/me`
+- Create/list workspaces: `POST|GET http://127.0.0.1:8000/api/v1/workspaces`
+- Workspace details/update/delete: `GET|PATCH|DELETE http://127.0.0.1:8000/api/v1/workspaces/{workspace_id}`
+- Switch workspace: `POST http://127.0.0.1:8000/api/v1/workspaces/{workspace_id}/switch`
+- Resolve current context: `GET http://127.0.0.1:8000/api/v1/workspaces/current` with `X-Workspace-ID`
+- Create invitation: `POST http://127.0.0.1:8000/api/v1/workspaces/{workspace_id}/invitations`
+- Accept invitation: `POST http://127.0.0.1:8000/api/v1/invitations/accept`
+- List/remove members: `GET http://127.0.0.1:8000/api/v1/workspaces/{workspace_id}/members` and `DELETE .../members/{member_id}`
+- Update role: `PATCH http://127.0.0.1:8000/api/v1/workspaces/{workspace_id}/members/{member_id}/role`
+
+Workspace access is always derived from the authenticated user's current
+membership. A client can switch its local context by calling the switch endpoint,
+then supply that authorized ID in `X-Workspace-ID` where a current tenant context
+is required. The server revalidates membership on every request. Invitation tokens
+are returned once for delivery and only their SHA-256 digests are stored.
+
+Role policy is intentionally bounded: owners manage roles and workspace lifecycle;
+owners and admins manage settings and eligible members; members have read access.
+Owners cannot be invited, demoted, or removed, and admins cannot grant elevated
+roles.
 
 Passwords use Argon2id hashes. Refresh tokens are random opaque values and only
 their SHA-256 digests are stored. Each refresh token is single-use; reuse revokes

@@ -2,11 +2,11 @@
 
 ## Status summary
 
-- **Current phase:** Phase 1 — Project Foundation
-- **Current task:** Task 007 — Authentication and Session Security
-- **Project state:** Initial monorepo and backend foundation implemented
-- **Application state:** FastAPI foundation, PostgreSQL persistence, and the authenticated user/session foundation are implemented; workspace tenancy and RBAC remain pending
-- **Last updated:** 2026-11-28
+- **Current phase:** Phase 1 — Project Foundation complete; Phase 2 is next
+- **Current task:** Task 008 — Workspace Tenancy and RBAC
+- **Project state:** Phase 1 authenticated multi-tenant backend deliverable implemented and verified
+- **Application state:** FastAPI, PostgreSQL persistence, authentication, workspace tenancy, invitations, membership management, and RBAC are implemented
+- **Last updated:** 2026-12-01
 
 Only confirmed work is recorded as complete. Planned features are not evidence of implementation.
 
@@ -23,10 +23,10 @@ Only confirmed work is recorded as complete. Planned features are not evidence o
 | Docker group membership configured | Complete | Reported by the developer. |
 | Repository branch setup | Complete | Reported by the developer. Current inspected branch: `feat/project-foundation`. |
 
-## Pending foundation tasks
+## Pending engineering tasks
 
-- Implement workspace management, tenant isolation, and basic RBAC.
 - Add type checking when the backend foundation expands beyond the initial API.
+- Begin the approved Phase 2 advanced RAG vertical slice.
 
 ## Module status
 
@@ -37,9 +37,9 @@ Only confirmed work is recorded as complete. Planned features are not evidence o
 | Next.js frontend | 7 | Not started | No frontend application exists. |
 | FastAPI backend foundation | 1 | Complete | Python 3.12 uv project, typed settings, application factory, versioned routing, liveness endpoint, global exception handling, structured logging, correlation IDs, CORS, OpenAPI documentation, tests, and Ruff checks verified in Tasks 002–004. |
 | Authentication | 1 | Complete | Registration, login, access JWTs, hashed rotating refresh tokens, reuse detection, logout, session revocation, protected dependencies, and PostgreSQL concurrency tests pass. |
-| Users | 1 | In progress | User persistence, registration, normalized unique email lookup, and `GET /users/me` are implemented; workspace-aware profile lifecycle remains pending. |
-| Workspaces/organizations | 1 | Not started | No implementation exists. |
-| Memberships and RBAC | 1 | Not started | No implementation exists. |
+| Users | 1 | Complete | Global user identity, registration, normalized unique email lookup, `GET /users/me`, sessions, and workspace memberships are implemented. |
+| Workspaces/organizations | 1 | Complete | Transactional creation with owner membership, authorized listing/details, updates, owner-only deletion, stateless switching, and validated header context pass PostgreSQL integration coverage. |
+| Memberships and RBAC | 1 | Complete | OWNER, ADMIN, and MEMBER permissions; hashed invitations; transactional acceptance; member listing/removal; role updates; owner protection; and tenant-isolation denials are implemented and verified. |
 | PostgreSQL persistence | 1 | Complete | Healthy local PostgreSQL 16 container, async SQLAlchemy engine/sessions, Alembic baseline, readiness endpoint, rollback behavior, and integration tests verified. |
 | Redis caching and job coordination | 1–2 | Not started | No configuration or implementation exists. |
 | Qdrant vector storage | 2 | Not started | No configuration or implementation exists. |
@@ -57,7 +57,7 @@ Only confirmed work is recorded as complete. Planned features are not evidence o
 | Security and guardrails | 1–6 | Not started | No implementation exists. |
 | Background processing/Celery | 2 | Not started | No implementation exists. |
 | Synthetic enterprise dataset | 2 | Not started | No dataset exists. |
-| Automated backend tests | 1–8 | In progress | Thirty-two tests pass: 28 deterministic tests and 4 PostgreSQL integration tests, including authentication concurrency and migration round-trip coverage. |
+| Automated backend tests | 1–8 | In progress | Thirty-six tests pass: 31 deterministic tests and 5 PostgreSQL integration tests, including authentication concurrency, migration round-trip, workspace isolation, invitation, switching, and RBAC coverage. |
 | Frontend/Playwright tests | 7–8 | Not started | No test suite exists. |
 | Dockerized local application | 1–8 | In progress | PostgreSQL is configured in Compose; the API and later infrastructure services are not containerized. |
 | CI/CD | 8 | Not started | No workflow exists. |
@@ -78,6 +78,48 @@ Only confirmed work is recorded as complete. Planned features are not evidence o
 
 - The active `desktop-linux` Docker context is offline. The system Docker Engine and PostgreSQL container are reachable through the `default` context.
 - No other blocker has been confirmed.
+
+## Task 008 — Workspace Tenancy and RBAC
+
+### Implemented
+
+- Added UUID-backed Workspace, WorkspaceMember, and Invitation ORM models with explicit bidirectional relationships and module ownership.
+- Added PostgreSQL enums for OWNER, ADMIN, MEMBER and invitation state, plus an Alembic migration with explicit foreign-key deletion behavior.
+- Enforced globally unique canonical workspace slugs, unique workspace membership, a database-level single-owner constraint, normalized invitation emails, unique hashed tokens, and one pending invitation per workspace/email.
+- Made workspace creation and owner membership creation one transaction.
+- Added authenticated workspace creation, authorized listing and details, OWNER/ADMIN updates, and OWNER-only deletion.
+- Added stateless workspace switching and an `X-Workspace-ID` dependency that resolves only an authenticated current membership; non-members receive the same not-found response regardless of workspace existence.
+- Added invitation creation with random one-time token delivery and SHA-256-only persistence, email-bound acceptance with row locking, expiry checks, and transactional membership creation.
+- Added member listing, bounded member removal, owner-only role updates, and safeguards preventing owner invitation, demotion, removal, or unsupported ownership transfer.
+- Implemented explicit OWNER, ADMIN, and MEMBER permission dependencies. Admins can manage settings and ordinary members but cannot grant elevated roles; members have authorized read access and may leave without administering others.
+- Added two ephemeral fictional PostgreSQL test tenants, Acme Research Lab and Globex Legal Office, to prove list/detail/header-context isolation and prevent unauthorized switching.
+- Documented all workspace, invitation, membership, switching, and role endpoints and their security contract.
+- Marked the Phase 1 deliverable complete because the authenticated multi-tenant backend now passes its required lifecycle, authorization, and persistence verification.
+
+### Verification evidence
+
+Commands were run from `apps/backend` with a writable temporary uv cache. PostgreSQL tests used the existing dedicated local `agenthub_test` database.
+
+| Command or check | Actual result |
+| --- | --- |
+| `uv run ruff check .` | Passed: all checks passed. |
+| `uv run ruff format --check .` | Passed after formatting the new files. |
+| `uv run python -m compileall -q app tests` | Passed. |
+| `uv run alembic check` | Passed: no new upgrade operations detected. |
+| `uv run pytest -v` | Passed: 36 tests, including 5 PostgreSQL integration tests. |
+| Migration round trip | Passed: `base → head → base → head`, ending at `f4c3b2a19087`. |
+| Cross-workspace access | Globex identity received HTTP 404 for Acme detail, header context, and switch attempts. |
+| Unauthorized role changes | MEMBER and ADMIN elevation attempts received HTTP 403; owner demotion/removal and ADMIN workspace deletion were denied. |
+| Invitation security | Raw invitation token was absent from persistence; its SHA-256 digest matched, and a different authenticated email could not accept it. |
+
+The full HTTP suite was run outside the managed filesystem sandbox because the recorded AnyIO/TestClient sandbox limitation remains. One upstream Starlette TestClient deprecation warning and existing short local JWT fixture warnings remain; no dependency was changed for this phase.
+
+### Remaining work
+
+- No Phase 1 workspace/RBAC implementation remains pending.
+- Workspace UI and browser-level switching remain intentionally scheduled for Phase 7.
+- Phase 2 document, Qdrant, ingestion, retrieval, and advanced RAG work remains pending.
+- All 31 AI learning objectives remain pending because this phase implemented application security and tenancy foundations rather than an AI capability's full verification criteria.
 
 ## Task 007 — Authentication and Session Security
 
